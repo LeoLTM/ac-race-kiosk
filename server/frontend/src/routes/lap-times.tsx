@@ -3,11 +3,13 @@ import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
+  type RowData,
   useReactTable,
 } from '@tanstack/react-table'
 import { ArrowLeft, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { ConnectionIndicator } from '@/components/ConnectionIndicator'
+import { RankChange } from '@/components/RankChange'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -19,8 +21,17 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useCombos, useLeaderboard } from '@/hooks/useLeaderboard'
+import { useRankAnimation } from '@/hooks/useRankAnimation'
 import type { Combo, LeaderboardEntry, LeaderboardPeriod } from '@/lib/api'
 import { comboKey, formatCombo, formatLapTime } from '@/lib/format'
+
+declare module '@tanstack/react-table' {
+  // biome-ignore lint/correctness/noUnusedVariables: must match the library's declaration
+  interface TableMeta<TData extends RowData> {
+    // Places each driver moved in the latest update (useRankAnimation)
+    rankMoves?: ReadonlyMap<string, number>
+  }
+}
 
 export const Route = createFileRoute('/lap-times')({
   component: LapTimesPage,
@@ -39,7 +50,16 @@ const columns = [
   }),
   columnHelper.accessor('driverName', {
     header: 'Driver',
-    cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+    cell: (info) => (
+      <span className="inline-flex items-center gap-2">
+        <span className="font-medium">{info.getValue()}</span>
+        <RankChange
+          delta={info.table.options.meta?.rankMoves?.get(
+            info.row.original.driverId,
+          )}
+        />
+      </span>
+    ),
   }),
   columnHelper.accessor('lapTimeMs', {
     header: 'Best Lap',
@@ -91,10 +111,17 @@ function LapTimesPage() {
   const entries = data?.entries ?? []
   const shownCombo = combo ?? data?.combo ?? null
 
+  const { rowRef, moves } = useRankAnimation(
+    entries.map((entry) => ({ key: entry.driverId, rank: entry.rank })),
+    `${shownCombo ? comboKey(shownCombo) : ''}|${period}`,
+  )
+
   const table = useReactTable({
     data: entries,
     columns,
     getCoreRowModel: getCoreRowModel(),
+    getRowId: (entry) => entry.driverId,
+    meta: { rankMoves: moves },
   })
 
   return (
@@ -226,6 +253,7 @@ function LapTimesPage() {
                 {table.getRowModel().rows.map((row) => (
                   <TableRow
                     key={row.id}
+                    ref={rowRef(row.id)}
                     className="border-border hover:bg-muted/50"
                   >
                     {row.getVisibleCells().map((cell) => (

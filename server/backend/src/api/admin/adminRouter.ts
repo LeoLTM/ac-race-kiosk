@@ -2,7 +2,7 @@ import { OpenAPIRegistry } from "@asteasolutions/zod-to-openapi";
 import express, { type Router } from "express";
 import { z } from "zod";
 import { createApiResponse } from "@/api-docs/openAPIResponseBuilders";
-import { requireKioskKey } from "@/common/middleware/requireKioskKey";
+import { requireStaffPassword } from "@/common/middleware/requireStaffPassword";
 import { validateRequest } from "@/common/utils/httpHandlers";
 import { adminController } from "./adminController";
 import {
@@ -19,11 +19,11 @@ import {
 	AdminStartSchema,
 } from "./adminModel";
 
-// Staff endpoints for the /admin page. All require the X-Kiosk-Key header (when KIOSK_KEY is set).
+// Staff endpoints for the /admin page. All require the X-Staff-Password header (when STAFF_PASSWORD is set).
 export const adminRegistry = new OpenAPIRegistry();
 export const adminRouter: Router = express.Router();
 
-adminRouter.use(requireKioskKey);
+adminRouter.use(requireStaffPassword);
 
 const okResponse = createApiResponse(z.null(), "Success");
 

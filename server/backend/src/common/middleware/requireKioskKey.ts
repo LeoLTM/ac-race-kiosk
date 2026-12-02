@@ -6,7 +6,7 @@ import { handleServiceResponse } from "@/common/utils/httpHandlers";
 
 export const KIOSK_KEY_HEADER = "x-kiosk-key";
 
-// Guards the rig app and staff endpoints with the shared KIOSK_KEY (no check when KIOSK_KEY is empty)
+// Guards the rig app endpoints with the shared KIOSK_KEY (no check when KIOSK_KEY is empty)
 export const requireKioskKey: RequestHandler = (req, res, next) => {
 	if (!env.KIOSK_KEY || req.get(KIOSK_KEY_HEADER) === env.KIOSK_KEY) {
 		return next();

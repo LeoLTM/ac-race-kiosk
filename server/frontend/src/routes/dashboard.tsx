@@ -1,17 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  Flag,
-  Gauge,
-  Timer,
-  Trophy,
-  Users,
-  WifiOff,
-  Wrench,
-} from 'lucide-react'
+import { Flag, Timer, Trophy, Users, WifiOff, Wrench } from 'lucide-react'
 import { Footer } from '@/components/Footer'
+import { RankChange } from '@/components/RankChange'
+import { TachLoader } from '@/components/TachLoader'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
+  comboKey,
   formatCountdown,
   formatEta,
   formatLapTime,
@@ -19,6 +14,7 @@ import {
 } from '@/lib/format'
 import { useLeaderboard } from '../hooks/useLeaderboard'
 import { useDashboard, useServerNow } from '../hooks/useQueue'
+import { useRankAnimation } from '../hooks/useRankAnimation'
 import type { QueueEntry, Rig } from '../lib/api'
 import { RigState } from '../lib/api'
 
@@ -35,7 +31,7 @@ function DashboardPage() {
       <div className="h-screen w-screen bg-background text-foreground flex flex-col overflow-hidden">
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
-            <Gauge className="w-24 h-24 mx-auto mb-6 animate-spin text-primary" />
+            <TachLoader className="w-28 h-28 mx-auto mb-6" />
             <p className="text-3xl font-bold text-foreground">
               Loading Dashboard...
             </p>
@@ -352,7 +348,13 @@ function QueueCard({ queue }: { queue: Array<QueueEntry> }) {
 
 function FastestCard() {
   const { data } = useLeaderboard(null, 'today')
-  const entries = data?.entries.slice(0, 5) ?? []
+  const allEntries = data?.entries ?? []
+  const entries = allEntries.slice(0, 5)
+  // Ranks of the whole board, so someone jumping from 8th into the top 5 shows as climbing, not new
+  const { rowRef, moves } = useRankAnimation(
+    allEntries.map((entry) => ({ key: entry.driverId, rank: entry.rank })),
+    data?.combo ? comboKey(data.combo) : '',
+  )
 
   return (
     <Card className="shrink-0 border-2">
@@ -367,7 +369,7 @@ function FastestCard() {
           </p>
         )}
       </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="relative space-y-2">
         {entries.length === 0 ? (
           <p className="text-muted-foreground text-lg">
             No laps yet today - be the first!
@@ -376,14 +378,18 @@ function FastestCard() {
           entries.map((entry) => (
             <div
               key={entry.driverId}
-              className="flex items-center gap-3 text-xl"
+              ref={rowRef(entry.driverId)}
+              className="flex items-center gap-3 text-xl rounded-md"
             >
               <span
                 className={`font-bold w-8 ${entry.rank === 1 ? 'text-yellow-500' : entry.rank === 2 ? 'text-gray-400' : entry.rank === 3 ? 'text-amber-600' : 'text-muted-foreground'}`}
               >
                 {entry.rank}
               </span>
-              <span className="flex-1 truncate">{entry.driverName}</span>
+              <span className="flex-1 min-w-0 flex items-center gap-2">
+                <span className="truncate">{entry.driverName}</span>
+                <RankChange delta={moves.get(entry.driverId)} />
+              </span>
               <span className="font-mono text-primary">
                 {formatLapTime(entry.lapTimeMs)}
               </span>

@@ -125,6 +125,7 @@ const overview: AdminOverview = {
       completedAt: now,
     },
   ],
+  staffPasswordRequired: false,
 }
 
 function respond(responseObject: unknown, status = 200) {
@@ -241,15 +242,36 @@ describe('pages', () => {
     expect(screen.getByText('Reopen rig')).toBeTruthy()
     expect(screen.getByText('Carol')).toBeTruthy()
     expect(screen.getByText('Invalidate')).toBeTruthy()
+    // Without a STAFF_PASSWORD on the server there is nothing to lock
+    expect(screen.queryByText('Lock')).toBeNull()
   })
 
-  it('admin asks for the PIN when the server rejects the key', async () => {
+  it('admin asks for the staff password when the server requires one', async () => {
+    localStorage.clear()
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => respond(null, 401)),
+      vi.fn((_input: string, init?: RequestInit) =>
+        new Headers(init?.headers).get('X-Staff-Password') === 'secret'
+          ? respond({ ...overview, staffPasswordRequired: true })
+          : respond(null, 401),
+      ),
     )
     renderPage('/admin')
 
     expect(await screen.findByText('Staff Access')).toBeTruthy()
+    expect(screen.queryByText('Wrong password')).toBeNull()
+
+    fireEvent.change(screen.getByPlaceholderText('Staff password'), {
+      target: { value: 'nope' },
+    })
+    fireEvent.click(screen.getByText('Unlock'))
+    expect(await screen.findByText('Wrong password')).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText('Staff password'), {
+      target: { value: 'secret' },
+    })
+    fireEvent.click(screen.getByText('Unlock'))
+    expect(await screen.findByText('Rig 1')).toBeTruthy()
+    expect(screen.getByText('Lock')).toBeTruthy()
   })
 })

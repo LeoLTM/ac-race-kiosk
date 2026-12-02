@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "@/server";
 import { fakeClock, resetDatabase } from "@/test/helpers";
 
-// Matches KIOSK_KEY in vitest.config.mts
+// Match KIOSK_KEY and STAFF_PASSWORD in vitest.config.mts
 const KEY = "test-key";
+const STAFF_PASSWORD = "staff-pass";
 
 describe("Kiosk HTTP API", () => {
 	beforeEach(async () => {
@@ -14,14 +15,26 @@ describe("Kiosk HTTP API", () => {
 	});
 
 	describe("auth", () => {
-		it("rejects rig and admin calls without the kiosk key", async () => {
+		it("rejects rig calls without the kiosk key", async () => {
 			const heartbeat = await request(app).post("/api/rigs/1/heartbeat").send({});
-			const overview = await request(app).get("/api/admin/overview");
-			const wrongKey = await request(app).get("/api/admin/overview").set("X-Kiosk-Key", "nope");
+			const wrongKey = await request(app).post("/api/rigs/1/heartbeat").set("X-Kiosk-Key", "nope").send({});
 
 			expect(heartbeat.status).toBe(StatusCodes.UNAUTHORIZED);
-			expect(overview.status).toBe(StatusCodes.UNAUTHORIZED);
 			expect(wrongKey.status).toBe(StatusCodes.UNAUTHORIZED);
+		});
+
+		it("rejects staff calls without the staff password", async () => {
+			const overview = await request(app).get("/api/admin/overview");
+			const wrongPassword = await request(app).get("/api/admin/overview").set("X-Staff-Password", "nope");
+			// The rig apps' key is not a staff login
+			const kioskKey = await request(app).get("/api/admin/overview").set("X-Kiosk-Key", KEY);
+			const ok = await request(app).get("/api/admin/overview").set("X-Staff-Password", STAFF_PASSWORD);
+
+			expect(overview.status).toBe(StatusCodes.UNAUTHORIZED);
+			expect(wrongPassword.status).toBe(StatusCodes.UNAUTHORIZED);
+			expect(kioskKey.status).toBe(StatusCodes.UNAUTHORIZED);
+			expect(ok.status).toBe(StatusCodes.OK);
+			expect(ok.body.responseObject.staffPasswordRequired).toBe(true);
 		});
 
 		it("keeps registration, dashboard and leaderboard public", async () => {
@@ -137,9 +150,9 @@ describe("Kiosk HTTP API", () => {
 			await request(app).post("/api/queue").send({ playerName: "Alice" });
 			const entryId = (await request(app).get("/api/queue")).body.responseObject.queue[0].id;
 
-			const disable = await request(app).post("/api/admin/rigs/2/disable").set("X-Kiosk-Key", KEY);
-			const remove = await request(app).delete(`/api/admin/queue/${entryId}`).set("X-Kiosk-Key", KEY);
-			const overview = await request(app).get("/api/admin/overview").set("X-Kiosk-Key", KEY);
+			const disable = await request(app).post("/api/admin/rigs/2/disable").set("X-Staff-Password", STAFF_PASSWORD);
+			const remove = await request(app).delete(`/api/admin/queue/${entryId}`).set("X-Staff-Password", STAFF_PASSWORD);
+			const overview = await request(app).get("/api/admin/overview").set("X-Staff-Password", STAFF_PASSWORD);
 
 			expect(disable.status).toBe(StatusCodes.OK);
 			expect(remove.status).toBe(StatusCodes.OK);

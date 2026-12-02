@@ -447,6 +447,7 @@ export class RigService {
 				car: lap.car,
 				completedAt: lap.completedAt.getTime(),
 			})),
+			staffPasswordRequired: env.STAFF_PASSWORD !== "",
 		});
 	}
 

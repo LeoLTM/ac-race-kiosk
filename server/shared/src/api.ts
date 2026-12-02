@@ -138,4 +138,6 @@ export interface RecentLap {
 // GET /admin/overview
 export interface AdminOverview extends DashboardResponse {
 	recentLaps: Array<RecentLap>;
+	// Whether the server has a STAFF_PASSWORD (otherwise the staff page needs no login)
+	staffPasswordRequired: boolean;
 }

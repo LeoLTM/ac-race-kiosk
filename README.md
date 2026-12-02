@@ -44,7 +44,7 @@ Queue and lap-time system for sim racing cafés running Assetto Corsa on several
 4. **Time's up.**
    - Hard stop at the limit: laps finished afterwards don't count.
    - The rig shows a summary (best lap, rank) and immediately calls the next player, who can press START right away.
-5. **Staff** use `/admin` (PIN = `KIOSK_KEY`) to:
+5. **Staff** use `/admin` (password = `STAFF_PASSWORD`, no login when it is empty) to:
    - start, skip or end sessions, and add or remove minutes,
    - close a rig for maintenance,
    - reorder the queue or call a specific player,
@@ -66,7 +66,7 @@ server/
 ```bash
 cd server
 bun install                         # all packages; also generates the Prisma client
-cp backend/.env.example backend/.env     # set NUMBER_OF_RIGS, KIOSK_KEY, SESSION_DURATION_MIN, ...
+cp backend/.env.example backend/.env     # set NUMBER_OF_RIGS, KIOSK_KEY, STAFF_PASSWORD, ...
 bun run dev                         # pages on http://localhost:3000, API on http://localhost:8080/api (Swagger UI at /api/docs)
 bun run db:seed                     # optional sample drivers + laps
 ```
@@ -83,7 +83,7 @@ python ac-app/tools/fake_rig.py --rig 1 --url http://localhost:8080 --key <KIOSK
 
 The server ships as one executable per OS (Node, backend, pages and migrations inside; nothing to install). Download it from the [GitHub Releases](https://github.com/LeoLTM/acc-race-kiosk/releases) page (`racekiosk-server-<version>-windows-x64.exe` or `-linux-x64.tar.gz`), or build one for the current OS with `bun run package` (output in `server/backend/release/`).
 
-1. Put the executable in its own folder, with a `.env` next to it that sets at least `NUMBER_OF_RIGS` and `KIOSK_KEY` (all settings: [backend/.env.example](server/backend/.env.example)).
+1. Put the executable in its own folder, with a `.env` next to it that sets at least `NUMBER_OF_RIGS`, `KIOSK_KEY` and `STAFF_PASSWORD` (all settings: [backend/.env.example](server/backend/.env.example)).
 2. Start it. It reads the `.env` and keeps its database (`racekiosk.db`) next to the executable, whatever folder it is started from, and creates and migrates the database on the first start.
 3. Open `http://<server>:8080` on the kiosk tablet, TV and staff device, and point the rig apps' `backend_url` at the same address.
 

@@ -193,3 +193,34 @@ body {
     @apply bg-background text-foreground font-sans;
   }
 }
+
+/* TachLoader: rev the needle up into the red line and let it fall back, turning around the dial centre */
+.tach-needle {
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  animation: tach-rev 1.6s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes tach-rev {
+  0% {
+    transform: rotate(0deg);
+  }
+  55% {
+    transform: rotate(238deg);
+  }
+  62% {
+    transform: rotate(228deg);
+  }
+  68% {
+    transform: rotate(236deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tach-needle {
+    animation-duration: 4s;
+  }
+}

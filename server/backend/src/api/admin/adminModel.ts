@@ -22,6 +22,7 @@ export type RecentLapView = z.infer<typeof RecentLapViewSchema>;
 
 export const AdminOverviewSchema = DashboardViewSchema.extend({
 	recentLaps: z.array(RecentLapViewSchema),
+	staffPasswordRequired: z.boolean(),
 }) satisfies z.ZodType<Api.AdminOverview>;
 export type AdminOverview = z.infer<typeof AdminOverviewSchema>;
 
