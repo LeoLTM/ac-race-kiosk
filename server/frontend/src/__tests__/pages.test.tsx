@@ -40,6 +40,7 @@ const dashboard: DashboardResponse = {
       ...combo,
       state: RigState.RACING,
       called: null,
+      overstaySince: null,
       session: {
         id: 's1',
         driverId: 'd1',
@@ -67,6 +68,7 @@ const dashboard: DashboardResponse = {
         calledAt: now,
         timeoutAt: now + 90_000,
       },
+      overstaySince: null,
     },
     {
       id: 3,
@@ -80,6 +82,7 @@ const dashboard: DashboardResponse = {
       state: RigState.FREE,
       session: null,
       called: null,
+      overstaySince: null,
     },
   ],
   queue: [

@@ -66,6 +66,7 @@ class KioskClient(object):
         self._thread = None
         self._car_info_lock = threading.Lock()
         self._car_info = {}
+        self._driving = False
         self._online = False
         self._next_lap_attempt = 0.0
 
@@ -84,6 +85,11 @@ class KioskClient(object):
     def set_car_info(self, track, track_config, car):
         with self._car_info_lock:
             self._car_info = {"track": track, "trackConfig": track_config, "car": car}
+
+    def set_driving(self, driving):
+        """Whether the car is out on track; the server holds the next player's call meanwhile."""
+        with self._car_info_lock:
+            self._driving = bool(driving)
 
     def request(self, action, payload):
         self._actions.put((action, payload))
@@ -126,6 +132,7 @@ class KioskClient(object):
     def _send_heartbeat(self):
         with self._car_info_lock:
             body = dict(self._car_info)
+            body["driving"] = self._driving
         body["appVersion"] = self._app_version
 
         sent_at = time.time()

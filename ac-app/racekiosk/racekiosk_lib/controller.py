@@ -7,6 +7,8 @@ renders whatever screen() returns. Holds no AC imports so it can be tested on a 
 import binascii
 import os
 
+from racekiosk_lib.overtime import OvertimeGuard
+
 # Screen kinds (ui.py picks colors and layout by these)
 OFFLINE = "OFFLINE"
 DISABLED = "DISABLED"
@@ -14,6 +16,8 @@ IDLE = "IDLE"
 CALLED = "CALLED"
 RACING = "RACING"
 TIME_UP = "TIME_UP"
+# "TIME'S UP" across the whole screen: the car is still driving without a session
+FULLSCREEN = "FULLSCREEN"
 
 INVALID_REASON_TEXT = {
     "OUT_LAP": "out lap",
@@ -40,11 +44,12 @@ def format_countdown(ms):
 class CarSample(object):
     """One reading of the player's car, taken in acUpdate."""
 
-    def __init__(self, lap_count, last_lap_ms, invalidated, in_pitlane):
+    def __init__(self, lap_count, last_lap_ms, invalidated, in_pitlane, speed_kmh=0.0):
         self.lap_count = lap_count
         self.last_lap_ms = last_lap_ms
         self.invalidated = invalidated
         self.in_pitlane = in_pitlane
+        self.speed_kmh = speed_kmh
 
 
 class ClockSync(object):
@@ -117,10 +122,13 @@ class KioskController(object):
     # Show the offline banner once heartbeats fail for this long
     OFFLINE_AFTER = 3.0
 
-    def __init__(self, rig_id, client, tracker, car_info=None):
+    def __init__(self, rig_id, client, tracker, car_info=None, overtime=None, send_chat=None):
         self._rig_id = rig_id
         self._client = client
         self._tracker = tracker
+        # Without settings: no pit command, but the banner and the server still know when the car is out
+        self._overtime = overtime or OvertimeGuard()
+        self._send_chat = send_chat
         self._clock = ClockSync()
         self._car_info = car_info or {"track": "", "trackConfig": "", "car": ""}
 
@@ -168,6 +176,11 @@ class KioskController(object):
         if sample is None:
             return
 
+        for line in self._overtime.update(now, sample, self._driving_allowed(now)):
+            if self._send_chat is not None:
+                self._send_chat(line)
+        self._client.set_driving(self._overtime.driving)
+
         laps = self._tracker.update(now, sample.lap_count, sample.last_lap_ms, sample.invalidated, sample.in_pitlane)
         for lap in laps:
             self._attribute(lap)
@@ -191,6 +204,9 @@ class KioskController(object):
     # ------------------------------------------------------------------
 
     def screen(self, now):
+        return self._with_overtime(self._base_screen(now), now)
+
+    def _base_screen(self, now):
         status = self.status
         banner = self._banner(now)
 
@@ -220,6 +236,9 @@ class KioskController(object):
             flash = self._flash_text(now)
             if flash:
                 detail, detail_level = flash, self._flash_level
+            elif status.get("overstaySince"):
+                # The server holds the countdown until the previous driver is off the track
+                detail, detail_level = "Car on track? ESC > Back to pits", "normal"
             else:
                 left = format_countdown(called["timeoutAt"] - server_now)
                 detail, detail_level = "Car on track? ESC > Back to pits   |   auto-skip in {}".format(left), "normal"
@@ -235,6 +254,33 @@ class KioskController(object):
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
+
+    def _driving_allowed(self, now):
+        """Whether the car may be out on track right now (otherwise the overtime escalation runs)."""
+        status = self.status
+        if status is None or not status.get("enabled", True):
+            return True  # not connected yet, or staff closed the rig for maintenance
+        session = status.get("session")
+        return bool(session) and session["endsAt"] > self._clock.server_ms(now)
+
+    def _with_overtime(self, screen, now):
+        guard = self._overtime
+        if not guard.active():
+            return screen
+
+        to_pit = guard.seconds_to_pit(now)
+        pit_text = "The car is sent to the pits in {}".format(format_countdown(to_pit * 1000))             if to_pit is not None else ""
+
+        if guard.fullscreen():
+            return Screen(FULLSCREEN, "TIME'S UP", "Stop the car and go back to the pits",
+                          pit_text or "ESC > Back to pits", detail_level="critical", buttons=screen.buttons,
+                          banner=screen.banner)
+
+        # Stopped on track: the normal window, but keep counting down to the pit command
+        if pit_text:
+            screen.detail = pit_text
+            screen.detail_level = "critical"
+        return screen
 
     def _apply_status(self, status, now):
         self.status = status

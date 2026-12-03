@@ -1,16 +1,18 @@
 """Stand-ins for AC's built-in ac / acsys modules, for running the app outside the game.
 
-FakeAc only accepts functions that exist in AC's Python API (names checked against acs.exe), so a typo
-or an invented function fails the tests instead of failing silently in game.
+FakeAc only accepts functions that exist in AC's Python API (names checked against acs.exe; getPosition,
+getDriverName and sendChatMessage against the ac-stubs package), so a typo or an invented function fails
+the tests instead of failing silently in game.
 """
 
 import itertools
 
 AC_FUNCTIONS = {
     "addButton", "addLabel", "addOnClickedListener", "addRenderCallback", "console", "drawBorder",
-    "getCarName", "getCarState", "getTrackConfiguration", "getTrackName", "isCarInPitline", "log", "newApp",
-    "setBackgroundColor", "setBackgroundOpacity", "setFontAlignment", "setFontColor", "setFontSize",
-    "setIconPosition", "setPosition", "setSize", "setText", "setTitle", "setVisible",
+    "getCarName", "getCarState", "getDriverName", "getPosition", "getTrackConfiguration", "getTrackName",
+    "isCarInPitline", "log", "newApp", "sendChatMessage", "setBackgroundColor", "setBackgroundOpacity",
+    "setFontAlignment", "setFontColor", "setFontSize", "setIconPosition", "setPosition", "setSize", "setText",
+    "setTitle", "setVisible",
 }
 
 
@@ -21,8 +23,10 @@ class FakeAc(object):
         self.visible = {}
         self.listeners = {}
         self.render_callbacks = []
-        self.car = {"LapCount": 0, "LastLap": 0, "LapInvalidated": 0}
+        self.car = {"LapCount": 0, "LastLap": 0, "LapInvalidated": 0, "SpeedKMH": 0.0}
         self.in_pitline = 0
+        self.chat = []
+        self.positions = {}
         self._ids = itertools.count(1)
 
     def __getattr__(self, name):
@@ -46,6 +50,14 @@ class FakeAc(object):
             self.visible[args[0]] = args[1]
         elif name == "addOnClickedListener":
             self.listeners[args[0]] = args[1]
+        elif name == "setPosition":
+            self.positions[args[0]] = (args[1], args[2])
+        elif name == "getPosition":
+            return self.positions.get(args[0], (0, 0))
+        elif name == "sendChatMessage":
+            self.chat.append(args[0])
+        elif name == "getDriverName":
+            return "Rig 2"
         elif name == "addRenderCallback":
             self.render_callbacks.append(args[1])
         elif name == "getCarState":
@@ -73,7 +85,8 @@ class FakeAc(object):
 
 class FakeAcsys(object):
     class CS(object):
-        names = {0: "LapCount", 1: "LastLap", 2: "LapInvalidated"}
+        names = {0: "LapCount", 1: "LastLap", 2: "LapInvalidated", 3: "SpeedKMH"}
         LapCount = 0
         LastLap = 1
         LapInvalidated = 2
+        SpeedKMH = 3

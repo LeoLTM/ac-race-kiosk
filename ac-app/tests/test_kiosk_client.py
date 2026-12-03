@@ -101,13 +101,14 @@ class KioskClientTest(unittest.TestCase):
 
     def test_heartbeat_reports_status_with_car_info_and_key(self):
         self.client.set_car_info("ks_vallelunga", "club", "abarth500")
+        self.client.set_driving(True)
         self.client.start()
 
         self.assertTrue(wait_for(lambda: "status" in self.kinds()))
         path, body, key = self.server.requests[0]
         self.assertEqual(path, "/rigs/2/heartbeat")
         self.assertEqual(body, {"appVersion": "9.9.9", "track": "ks_vallelunga", "trackConfig": "club",
-                                "car": "abarth500"})
+                                "car": "abarth500", "driving": True})
         self.assertEqual(key, "secret")
         status_event = [e for e in self.events if e[0] == "status"][0]
         self.assertEqual(status_event[1]["serverTime"], 123)

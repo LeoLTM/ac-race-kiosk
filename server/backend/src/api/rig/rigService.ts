@@ -95,12 +95,15 @@ export class RigService {
 	// Set by any mutation inside a transition; the dashboard is broadcast once the transition completes
 	private dirty = false;
 	private readonly onlineState = new Map<number, boolean>();
+	// Rigs whose car is being driven without a running session, and since when (reported by heartbeats)
+	private readonly overstaySince = new Map<number, Date>();
 
 	setSocketIO(io: SocketIOServer | null): void {
 		this.io = io;
 	}
 
 	async init(): Promise<void> {
+		this.overstaySince.clear();
 		await rigRepository.ensureRigs(env.NUMBER_OF_RIGS);
 	}
 
@@ -186,6 +189,7 @@ export class RigService {
 			});
 
 			if (trackChanged) this.dirty = true;
+			await this.updateOverstay(rigId, body.driving === true, now);
 			if (!wasOnline) {
 				this.dirty = true;
 				await this.assignFreeRigs(now);
@@ -218,6 +222,7 @@ export class RigService {
 				car: rig.car,
 			});
 			await rigRepository.updateEntry(entry.id, { status: QueueStatus.STARTED });
+			this.overstaySince.delete(rigId);
 			this.dirty = true;
 			return session.id;
 		});
@@ -468,11 +473,16 @@ export class RigService {
 					if (session.endsAt <= now) await this.endSessionNow(session.id, EndReason.TIME_UP, now);
 				}
 
+				await this.clearOfflineOverstays(now);
 				await this.releaseUnavailableCalls(now);
 
 				// Called players who never pressed Start count as skipped
 				for (const entry of await rigRepository.findEntries([QueueStatus.CALLED])) {
-					if (entry.calledAt && now.getTime() - entry.calledAt.getTime() >= callTimeoutMs()) {
+					if (entry.rigId !== null && this.overstaySince.has(entry.rigId)) {
+						// The previous driver is still on track: the countdown only starts once they leave
+						await rigRepository.updateEntry(entry.id, { calledAt: now });
+						this.dirty = true;
+					} else if (entry.calledAt && now.getTime() - entry.calledAt.getTime() >= callTimeoutMs()) {
 						await this.skipEntry(entry);
 					}
 				}
@@ -571,6 +581,27 @@ export class RigService {
 		}
 	}
 
+	// Overstay = the rig reports the car moving while nobody has a running session on it
+	private async updateOverstay(rigId: number, driving: boolean, now: Date): Promise<void> {
+		const overstaying = driving && !(await rigRepository.findActiveSessionForRig(rigId));
+		if (overstaying === this.overstaySince.has(rigId)) return;
+
+		if (overstaying) this.overstaySince.set(rigId, now);
+		else this.overstaySince.delete(rigId);
+		this.dirty = true;
+	}
+
+	// An offline rig reports nothing, so don't let a stale overstay hold its queue
+	private async clearOfflineOverstays(now: Date): Promise<void> {
+		if (this.overstaySince.size === 0) return;
+		for (const rig of await rigRepository.findRigs(env.NUMBER_OF_RIGS)) {
+			if (this.overstaySince.has(rig.id) && !isRigOnline(rig, now)) {
+				this.overstaySince.delete(rig.id);
+				this.dirty = true;
+			}
+		}
+	}
+
 	private async trackOnlineChanges(now: Date): Promise<void> {
 		for (const rig of await rigRepository.findRigs(env.NUMBER_OF_RIGS)) {
 			const online = isRigOnline(rig, now);
@@ -640,6 +671,7 @@ export class RigService {
 								timeoutAt: call.calledAt.getTime() + callTimeoutMs(),
 							}
 						: null,
+				overstaySince: this.overstaySince.get(rig.id)?.getTime() ?? null,
 			};
 		});
 

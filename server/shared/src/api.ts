@@ -52,6 +52,9 @@ export interface Rig {
 	state: RigState;
 	session: Session | null;
 	called: Call | null;
+	// Since when the car is being driven without a running session (the driver ignores the time limit).
+	// A call to this rig doesn't time out meanwhile.
+	overstaySince: number | null;
 }
 
 export interface QueueEntry {

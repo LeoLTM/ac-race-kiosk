@@ -245,6 +245,11 @@ function RigControls({
             >
               {rig.online ? 'online' : 'offline'}
             </Badge>
+            {rig.overstaySince !== null && (
+              <Badge className="bg-destructive text-white">
+                over time +{formatCountdown(serverNow - rig.overstaySince)}
+              </Badge>
+            )}
             <Badge variant="outline">{rig.state}</Badge>
           </div>
         </div>
@@ -312,7 +317,9 @@ function RigControls({
                 Calling {called.driverName}
               </span>
               <span className="text-sm text-muted-foreground">
-                auto-skip in {formatCountdown(called.timeoutAt - serverNow)}
+                {rig.overstaySince !== null
+                  ? 'waiting for the car to come in'
+                  : `auto-skip in ${formatCountdown(called.timeoutAt - serverNow)}`}
               </span>
             </div>
             <div className="flex gap-2">

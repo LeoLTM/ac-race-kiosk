@@ -28,10 +28,12 @@ Every second, `rigService.tick()` does four things:
 
 1. Ends sessions whose `endsAt` has passed (`TIME_UP`, the hard stop).
 2. Returns calls to rigs that are offline or closed back to the queue.
-3. Treats calls older than `CALL_TIMEOUT_SEC` as a skip.
+3. Treats calls older than `CALL_TIMEOUT_SEC` as a skip. While the rig reports an overstay (see below), the call's countdown is held: `calledAt` moves along with the clock, so the full timeout starts once the car is off the track.
 4. Calls the head of the queue to every free, enabled, online rig, in rig id order.
 
 A rig is **online** while its AC app keeps sending heartbeats. It goes offline after `RIG_OFFLINE_AFTER_SEC` without one.
+
+A rig **overstays** while its heartbeat says `driving: true` and it has no active session. That's typically a driver who ignores the time limit. `overstaySince` on the rig view says since when. It is kept in memory only, is cleared when the rig goes offline or a session starts, and the next heartbeat restores it after a server restart.
 
 ## Endpoints
 
@@ -52,7 +54,7 @@ The AC app calls these without the `/api` prefix (`/rigs/...`), which the server
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/rigs/:rigId/heartbeat` `{ appVersion, track, trackConfig, car }` | Polled every second. Returns the rig status. |
+| POST | `/rigs/:rigId/heartbeat` `{ appVersion, track, trackConfig, car, driving }` | Polled every second. `driving`: the car is moving outside the pit lane. Returns the rig status. |
 | POST | `/rigs/:rigId/session/start` `{ queueEntryId }` | The called player pressed START. Returns 409 if they aren't called here (anymore). |
 | POST | `/rigs/:rigId/session/end` `{ sessionId }` | The driver ended early |
 | POST | `/rigs/:rigId/call/skip` `{ queueEntryId }` | The called player isn't there |

@@ -14,6 +14,7 @@ BACKGROUNDS = {
     controller.CALLED: (0.80, 0.50, 0.04),
     controller.RACING: (0.06, 0.06, 0.10),
     controller.TIME_UP: (0.55, 0.08, 0.08),
+    controller.FULLSCREEN: (0.0, 0.0, 0.0),
 }
 
 TEXT_COLORS = {
@@ -56,8 +57,24 @@ COMPACT = {
 LABELS = ("banner", "title", "subtitle", "detail", "timer")
 
 
+def fullscreen_layout(width, height):
+    """Covers the whole screen (in screen pixels, not scaled by ui.scale) with the message in the middle."""
+    cx, cy = width // 2, height // 2
+    return {
+        "size": (width, height),
+        "absolute": True,
+        "banner": (cx, 20, 20, "center"),
+        "title": (cx, cy - 190, 96, "center"),
+        "subtitle": (cx, cy - 50, 40, "center"),
+        "detail": (cx, cy + 20, 32, "center"),
+        "timer": None,
+        "buttons": {"start": (cx - 290, cy + 110, 360, 70), "skip": (cx + 90, cy + 110, 200, 70)},
+        "button_font": 30,
+    }
+
+
 class KioskWindow(object):
-    def __init__(self, ac, title, scale, opacity, on_button):
+    def __init__(self, ac, title, scale, opacity, on_button, screen_size=(1920, 1080)):
         self._ac = ac
         self._scale = scale
         self._opacity = opacity
@@ -65,6 +82,9 @@ class KioskWindow(object):
         self._last_key = None
         self._layout = None
         self._background = BACKGROUNDS[controller.OFFLINE]
+        self._fullscreen = fullscreen_layout(*screen_size)
+        # Where the driver-facing window was before it went full screen
+        self._saved_position = None
 
         self._app = ac.newApp(title)
         ac.setTitle(self._app, "")
@@ -96,8 +116,12 @@ class KioskWindow(object):
         self._last_key = screen.key()
 
         ac = self._ac
-        layout = COMPACT if screen.kind == controller.RACING else LARGE
+        if screen.kind == controller.FULLSCREEN:
+            layout = self._fullscreen
+        else:
+            layout = COMPACT if screen.kind == controller.RACING else LARGE
         if layout is not self._layout:
+            self._move_for(layout)
             self._apply_layout(layout)
 
         self._background = BACKGROUNDS.get(screen.kind, BACKGROUNDS[controller.OFFLINE])
@@ -116,11 +140,29 @@ class KioskWindow(object):
             if visible:
                 ac.setText(button, shown[button_id])
 
+    def restore_position(self):
+        """Puts the window back where it was before it went full screen (AC saves it on exit)."""
+        if self._saved_position is not None:
+            self._ac.setPosition(self._app, *self._saved_position)
+            self._saved_position = None
+
+    def _move_for(self, layout):
+        if layout is self._fullscreen:
+            try:
+                x, y = self._ac.getPosition(self._app)
+                self._saved_position = (int(x), int(y))
+            except Exception:
+                self._saved_position = None
+            self._ac.setPosition(self._app, 0, 0)
+        else:
+            self.restore_position()
+
     def _apply_layout(self, layout):
         ac = self._ac
         self._layout = layout
+        px = (lambda value: int(value)) if layout.get("absolute") else self._px
         width, height = layout["size"]
-        ac.setSize(self._app, self._px(width), self._px(height))
+        ac.setSize(self._app, px(width), px(height))
 
         for name in LABELS:
             spec = layout[name]
@@ -130,15 +172,15 @@ class KioskWindow(object):
                 continue
             x, y, font_size, alignment = spec
             ac.setVisible(label, 1)
-            ac.setPosition(label, self._px(x), self._px(y))
-            ac.setFontSize(label, self._px(font_size))
+            ac.setPosition(label, px(x), px(y))
+            ac.setFontSize(label, px(font_size))
             ac.setFontAlignment(label, alignment)
 
         for button_id, (x, y, w, h) in layout["buttons"].items():
             button = self._buttons[button_id]
-            ac.setPosition(button, self._px(x), self._px(y))
-            ac.setSize(button, self._px(w), self._px(h))
-            ac.setFontSize(button, self._px(layout["button_font"]))
+            ac.setPosition(button, px(x), px(y))
+            ac.setSize(button, px(w), px(h))
+            ac.setFontSize(button, px(layout["button_font"]))
 
     def _set_label(self, name, text, level):
         label = self._labels[name]
@@ -148,7 +190,13 @@ class KioskWindow(object):
     def _on_render(self, delta_t):
         # AC resets the background when the mouse hovers the window, so re-apply it every frame
         self._ac.setBackgroundColor(self._app, *self._background)
-        self._ac.setBackgroundOpacity(self._app, self._opacity)
+        if self._layout is self._fullscreen:
+            # Pinned to the corner so it can't be dragged away. AC draws no background at this size, so the
+            # text floats over the game
+            self._ac.setBackgroundOpacity(self._app, 1.0)
+            self._ac.setPosition(self._app, 0, 0)
+        else:
+            self._ac.setBackgroundOpacity(self._app, self._opacity)
 
     def _make_listener(self, button_id):
         def on_click(*args):
