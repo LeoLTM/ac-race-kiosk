@@ -260,6 +260,68 @@ describe("RigService", () => {
 			expect((await rig(1)).called!.driverName).toBe("Bob");
 		});
 
+		it("holds the next call while the previous driver keeps driving after the time limit", async () => {
+			await goOnline(1);
+			await startRacing(1, "Alice");
+			await join("Bob");
+			await join("Carol");
+
+			// Driving during the session is no overstay
+			await rigService.heartbeat(1, { driving: true });
+			expect((await rig(1)).overstaySince).toBeNull();
+
+			time.advance(10 * MINUTE);
+			await rigService.tick();
+			await rigService.heartbeat(1, { driving: true });
+			const overstayStart = time.now().getTime();
+			expect((await rig(1)).overstaySince).toBe(overstayStart);
+
+			// Alice ignores the time limit for longer than the call timeout: Bob stays called
+			for (let i = 0; i < 5; i++) {
+				time.advance(60 * 1000);
+				await rigService.heartbeat(1, { driving: true });
+				await rigService.tick();
+			}
+			const view = await rig(1);
+			expect(view.called!.driverName).toBe("Bob");
+			expect(view.called!.timeoutAt - time.now().getTime()).toBe(120 * 1000);
+			expect(view.overstaySince).toBe(overstayStart);
+
+			// Alice parks: Bob's countdown starts now
+			await rigService.heartbeat(1, { driving: false });
+			expect((await rig(1)).overstaySince).toBeNull();
+			time.advance(119 * 1000);
+			await rigService.tick();
+			expect((await rig(1)).called!.driverName).toBe("Bob");
+
+			time.advance(1000);
+			await rigService.tick();
+			expect((await rig(1)).called!.driverName).toBe("Carol");
+		});
+
+		it("forgets an overstay when the rig goes offline", async () => {
+			await goOnline(1);
+			await rigService.heartbeat(1, { driving: true });
+			expect((await rig(1)).overstaySince).not.toBeNull();
+
+			// Tests run with RIG_OFFLINE_AFTER_SEC=3600
+			time.advance(3601 * 1000);
+			await rigService.tick();
+
+			expect((await rig(1)).overstaySince).toBeNull();
+		});
+
+		it("ends an overstay when the next driver starts", async () => {
+			await goOnline(1);
+			await join("Alice");
+			await rigService.heartbeat(1, { driving: true });
+			const called = (await rig(1)).called!;
+
+			await rigService.startSession(1, called.queueEntryId);
+
+			expect((await rig(1)).overstaySince).toBeNull();
+		});
+
 		it("reports the last session with best lap and rank to the rig", async () => {
 			await goOnline(1);
 			const sessionId = await startRacing(1, "Alice");

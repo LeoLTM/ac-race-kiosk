@@ -34,6 +34,7 @@ try:
     from racekiosk_lib.kiosk_client import KioskClient
     from racekiosk_lib.lap_tracker import LapTracker
     from racekiosk_lib.outbox import Outbox
+    from racekiosk_lib.overtime import OvertimeGuard, pit_commands
     from racekiosk_lib.ui import KioskWindow
 except Exception as e:
     IMPORT_ERROR = e
@@ -67,7 +68,37 @@ def read_car_sample():
         last_lap_ms=ac.getCarState(0, acsys.CS.LastLap),
         invalidated=bool(ac.getCarState(0, acsys.CS.LapInvalidated)),
         in_pitlane=bool(ac.isCarInPitline(0)),
+        speed_kmh=ac.getCarState(0, acsys.CS.SpeedKMH),
     )
+
+
+def send_chat(line):
+    ac.sendChatMessage(line)
+    if not line.startswith("/admin "):
+        log("sent '{}'".format(line))
+
+
+def screen_size(settings):
+    """Screen resolution for the full-screen overlay: settings.ini, else AC's video.ini, else Windows."""
+    if settings.screen_width > 0 and settings.screen_height > 0:
+        return settings.screen_width, settings.screen_height
+    try:
+        import configparser
+        video = configparser.ConfigParser(interpolation=None)
+        video.read(os.path.join(os.path.expanduser("~"), "Documents", "Assetto Corsa", "cfg", "video.ini"))
+        width, height = video.getint("VIDEO", "WIDTH"), video.getint("VIDEO", "HEIGHT")
+        if width > 0 and height > 0:
+            return width, height
+    except Exception:
+        pass
+    try:
+        import ctypes
+        width, height = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)
+        if width > 0 and height > 0:
+            return width, height
+    except Exception:
+        pass
+    return 1920, 1080
 
 
 def on_button(button_id):
@@ -96,13 +127,20 @@ def acMain(ac_version):
 
     client = KioskClient(settings, Outbox(os.path.join(APP_DIR, "outbox.json")), APP_VERSION)
     client.set_car_info(car_info["track"], car_info["trackConfig"], car_info["car"])
-    controller = KioskController(settings.rig_id, client, LapTracker(settings.min_lap_ms), car_info)
-    window = KioskWindow(ac, WINDOW_TITLE, settings.ui_scale, settings.ui_opacity, on_button)
+    overtime = OvertimeGuard(settings.pit_after, pit_commands(
+        settings.server_type, settings.admin_password, settings.pit_command, ac.getDriverName(0)))
+    controller = KioskController(settings.rig_id, client, LapTracker(settings.min_lap_ms), car_info,
+                                 overtime, send_chat)
+    window = KioskWindow(ac, WINDOW_TITLE, settings.ui_scale, settings.ui_opacity, on_button,
+                         screen_size(settings))
     window.render(controller.screen(time.time()))
     client.start()
 
     log("v{} started for rig {} -> {} ({} / {})".format(
         APP_VERSION, settings.rig_id, settings.backend_url, car_info["track"], car_info["car"]))
+    log("overtime: {}, {}".format(
+        settings.server_type,
+        "car is sent to the pits after {}s".format(settings.pit_after) if overtime.can_pit else "no pit command"))
     return APP_NAME
 
 
@@ -131,5 +169,7 @@ def acUpdate(delta_t):
 
 
 def acShutdown():
+    if window is not None:
+        window.restore_position()
     if client is not None:
         client.stop()

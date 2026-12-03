@@ -195,8 +195,9 @@ function RigCard({ rig, compact, serverNow }: RigCardProps) {
             <p
               className={`text-muted-foreground mt-3 ${compact ? 'text-lg' : 'text-2xl'}`}
             >
-              Press START on the rig ·{' '}
-              {formatCountdown(rig.called.timeoutAt - serverNow)} left
+              {rig.overstaySince !== null
+                ? 'Waiting for the previous driver to leave'
+                : `Press START on the rig · ${formatCountdown(rig.called.timeoutAt - serverNow)} left`}
             </p>
           </div>
         ) : unavailable ? (

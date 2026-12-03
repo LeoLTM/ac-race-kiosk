@@ -14,6 +14,7 @@ In-game Python app that runs on every rig. It replaces the old interceptor:
 | **Get ready, Max!** | Max was called to this rig. Max is auto-skipped after `CALL_TIMEOUT_SEC`. | **START**, **NOT HERE** |
 | **Max** + countdown (compact) | Max is driving. Shows lap, last lap, best lap, "PERSONAL BEST! P3 today" flashes and who's next. | **END SESSION** (click twice) |
 | **Time's up, Max!** | Hard stop at the time limit, then a summary with best lap and rank for about 8 s. The next player can press START here already. | **START**, **NOT HERE** if someone is called |
+| **TIME'S UP** (full screen) | Max kept driving after the time limit. See [Drivers who don't stop](#drivers-who-dont-stop). | **START**, **NOT HERE** if someone is called |
 | **Rig N is closed** | Staff closed the rig on the admin page | – |
 | Red banner | The kiosk server is unreachable. Laps are saved and sent later. | – |
 
@@ -23,6 +24,35 @@ In-game Python app that runs on every rig. It replaces the old interceptor:
 - The second time, they're dropped.
 
 A no-show timeout does the same.
+
+## Drivers who don't stop
+
+Once nobody has a running session on the rig, the car belongs in the pit lane. That mostly means a driver who ignores the time limit, but it also covers someone driving an idle rig. If the car stays out, the app escalates:
+
+1. **Right away.** While the car moves outside the pit lane, a "TIME'S UP – Stop the car and go back to the pits" banner fills the middle of the screen. It clears as soon as the car stops, so the pause menu stays usable (ESC > Back to pits), and comes back the moment the car moves again.
+2. **After `pit_after` seconds (default 40, AssettoServer only).** The app logs in with `/admin <admin_password>` and sends `pit_command` (default `/pit "{driver}"`) in chat. If the car is still out, it repeats this every 30 s.
+
+Everything resets when the car is in the pit lane or the next driver presses START. The next player's buttons stay on the full-screen banner.
+
+While the car is still out, the **next player's call doesn't time out**. The server holds the no-show countdown, and it starts once the car is back in the pit lane or has stood still for a few seconds. The staff page marks the rig with **over time +m:ss**.
+
+What each setup can do (`[overtime] server` in `settings.ini`):
+
+| Setup | `server` | Full-screen banner | Car sent to the pits |
+| --- | --- | --- | --- |
+| A: singleplayer, no server | `singleplayer` | yes | no: AC's Python API has no way to do it |
+| B: default AC dedicated server | `acserver` | yes | no: it has no pit command, and kicking is not an option |
+| C: AssettoServer | `assettoserver` | yes | yes, with `/pit`. Needs `admin_password` |
+
+There is no way for an app to lock the wheel or pedals, or to black out the screen: AC draws no background for a window this large, so the banner's text floats over the game. On AssettoServer the pit command is the real enforcement.
+
+Before relying on setup C at an event, test it once on a rig:
+
+- `/pit "Rig 1"` works. If AssettoServer doesn't accept the quoted name, rename the rigs without a space (for example `Rig1`) or change `pit_command`.
+- The `/admin ...` chat line isn't shown to other players.
+- The client has Custom Shaders Patch installed, which AssettoServer's teleport may need.
+
+`admin_password` can't contain ` ;` or ` #`, because `settings.ini` treats those as comments.
 
 ## Which laps count
 
@@ -75,6 +105,11 @@ A lap is reported as invalid, and doesn't reach the leaderboard, when:
 | `laps.min_lap_ms` | `20000` | Faster laps are rejected as glitches |
 | `ui.scale` | `1.0` | Window size |
 | `ui.opacity` | `0.85` | Window background opacity |
+| `ui.screen_width` / `ui.screen_height` | `0` | Screen size for the full-screen banner. `0` reads it from AC's `video.ini`, then from Windows. |
+| `overtime.server` | `singleplayer` | `singleplayer`, `acserver` or `assettoserver`. See [Drivers who don't stop](#drivers-who-dont-stop). |
+| `overtime.pit_after` | `40` | AssettoServer only: seconds until the car is sent to the pits. `0` = never. |
+| `overtime.admin_password` | empty | AssettoServer only: `ADMIN_PASSWORD` from `server_cfg.ini` |
+| `overtime.pit_command` | `/pit "{driver}"` | AssettoServer only: `{driver}` is this rig's driver name in AC |
 
 Session length, call timeout and requeue rules are configured on the server (`server/backend/.env`).
 
@@ -85,6 +120,7 @@ racekiosk.py               acMain / acUpdate / acShutdown, reads car state (LapC
 racekiosk_lib/
   controller.py            screens, button handling, attributes laps to the current session (pure logic)
   lap_tracker.py           turns per-frame car state into completed laps + validity (pure logic)
+  overtime.py              full-screen banner / pit command for a car that stays out without a session (pure logic)
   kiosk_client.py          background thread: heartbeat, actions and lap upload over HTTP
   outbox.py                laps waiting for upload, persisted to outbox.json
   ui.py                    the in-game window (AC app API)
@@ -121,7 +157,10 @@ To simulate rigs without Assetto Corsa, use `tools/fake_rig.py`. It runs the app
 ```bash
 python ac-app/tools/fake_rig.py --rig 1 --url http://localhost:8080 --key <KIOSK_KEY>
 python ac-app/tools/fake_rig.py --rig 2 --url http://localhost:8080 --key <KIOSK_KEY> --no-show
+python ac-app/tools/fake_rig.py --rig 1 --url http://localhost:8080 --key <KIOSK_KEY> --overstay 60
 ```
+
+`--overstay` keeps the simulated driver on track that long after the session ends.
 
 To develop directly in AC, link the folder into the game:
 

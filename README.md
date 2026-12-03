@@ -44,6 +44,7 @@ Queue and lap-time system for sim racing cafés running Assetto Corsa on several
 4. **Time's up.**
    - Hard stop at the limit: laps finished afterwards don't count.
    - The rig shows a summary (best lap, rank) and immediately calls the next player, who can press START right away.
+   - A driver who keeps driving gets a full-screen "TIME'S UP" banner, and on AssettoServer the car is sent to the pits after 40 s. Until the car is off the track, the next player's call doesn't time out. See [Drivers who don't stop](ac-app/README.md#drivers-who-dont-stop).
 5. **Staff** use `/admin` (password = `STAFF_PASSWORD`, no login when it is empty) to:
    - start, skip or end sessions, and add or remove minutes,
    - close a rig for maintenance,

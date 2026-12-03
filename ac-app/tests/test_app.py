@@ -104,6 +104,36 @@ class AppTest(unittest.TestCase):
         self.assertTrue(self.ac.render_callbacks)
         self.ac.render_callbacks[0](0.016)
 
+    def test_overtime_shows_full_screen_and_sends_the_car_to_the_pits(self):
+        with open(os.path.join(self.app_dir, "settings.ini"), "a") as f:
+            f.write("[ui]\nscreen_width = 2560\nscreen_height = 1440\n"
+                    "[overtime]\nserver = assettoserver\nadmin_password = pw%1\npit_after = 0.8\n")
+        self.app.acMain(1)
+        app_window = self.app.window._app
+        self.ac.positions[app_window] = (300, 400)
+
+        # Bob's time ran out, but he keeps driving
+        now = int(time.time() * 1000)
+        session = {"id": "s1", "driverId": "d1", "driverName": "Bob", "startedAt": now - 600000,
+                   "endsAt": now - 1000, "lapCount": 0, "validLapCount": 0, "bestLapMs": None, "lastLapMs": None}
+        self.server.responses["/rigs/2/heartbeat"] = self.status(state="RACING", session=session)
+        self.ac.car["SpeedKMH"] = 140.0
+        self.assertTrue(self.update_until("TIME'S UP"))
+        self.assertEqual(self.ac.positions[app_window], (0, 0))
+        self.assertIn((2560, 1440), [args[1:] for name, args in self.ac.calls
+                                     if name == "setSize" and args[0] == app_window])
+        heartbeats = [body for path, body, _ in self.server.requests if path == "/rigs/2/heartbeat"]
+        self.assertTrue(heartbeats[-1]["driving"])
+
+        self.assertTrue(wait_for(lambda: self.app.acUpdate(0.2) or len(self.ac.chat) >= 2))
+        self.assertEqual(self.ac.chat[:2], ["/admin pw%1", '/pit "Rig 2"'])
+
+        # Teleported into the pits: the window goes back where it was
+        self.ac.in_pitline = 1
+        self.ac.car["SpeedKMH"] = 0.0
+        self.assertTrue(self.update_until("Time's up, Bob!"))
+        self.assertEqual(self.ac.positions[app_window], (300, 400))
+
 
 if __name__ == "__main__":
     unittest.main()

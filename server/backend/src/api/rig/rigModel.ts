@@ -63,6 +63,11 @@ export const RigViewSchema = z.object({
 	state: RigStateSchema,
 	session: SessionViewSchema.nullable(),
 	called: CallViewSchema.nullable(),
+	overstaySince: epochMs.nullable().openapi({
+		description:
+			"Since when the car is being driven without a running session (e.g. the driver ignores the time limit). " +
+			"A call to this rig doesn't time out meanwhile.",
+	}),
 }) satisfies z.ZodType<Api.Rig>;
 export type RigView = z.infer<typeof RigViewSchema>;
 
@@ -135,6 +140,10 @@ export const HeartbeatSchema = z.object({
 		track: z.string().max(100).optional().openapi({ example: "ks_brands_hatch" }),
 		trackConfig: z.string().max(100).optional().openapi({ example: "indy" }),
 		car: z.string().max(100).optional().openapi({ example: "ks_mercedes_amg_gt3" }),
+		driving: z
+			.boolean()
+			.optional()
+			.openapi({ description: "The car is moving outside the pit lane (or was a few seconds ago)" }),
 	}),
 });
 export type HeartbeatBody = z.infer<typeof HeartbeatSchema>["body"];

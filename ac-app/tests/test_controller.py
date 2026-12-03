@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from racekiosk_lib import controller as c  # noqa: E402
 from racekiosk_lib.lap_tracker import LapTracker  # noqa: E402
+from racekiosk_lib.overtime import OvertimeGuard  # noqa: E402
 
 CAR_INFO = {"track": "ks_brands_hatch", "trackConfig": "indy", "car": "ks_mercedes_amg_gt3"}
 
@@ -17,6 +18,10 @@ class FakeClient(object):
     def __init__(self):
         self.requests = []
         self.laps = []
+        self.driving = False
+
+    def set_driving(self, driving):
+        self.driving = driving
 
     def request(self, action, payload):
         self.requests.append((action, payload))
@@ -66,13 +71,17 @@ def call(now, name="Bob", entry_id="q2"):
             "timeoutAt": int(server_now + 120000)}
 
 
-class ControllerTest(unittest.TestCase):
+class ControllerHarness(unittest.TestCase):
+    """A controller with a fake client and car; the tests move time with tick()."""
+
     def setUp(self):
         self.now = 1000.0
         self.client = FakeClient()
         self.controller = c.KioskController(1, self.client, LapTracker(20000), CAR_INFO)
         self.lap_count = 0
         self.last_lap = 0
+        self.speed = 0.0
+        self.in_pitlane = False
 
     def receive(self, status):
         self.controller.handle_event(("status", status, self.now - 0.01, self.now), self.now)
@@ -80,7 +89,7 @@ class ControllerTest(unittest.TestCase):
     def tick(self, seconds=0.1):
         for _ in range(int(round(seconds * 10))):
             self.now += 0.1
-            sample = c.CarSample(self.lap_count, self.last_lap, False, False)
+            sample = c.CarSample(self.lap_count, self.last_lap, False, self.in_pitlane, self.speed)
             self.controller.update(self.now, sample)
 
     def complete_lap(self, lap_ms):
@@ -91,6 +100,8 @@ class ControllerTest(unittest.TestCase):
     def screen(self):
         return self.controller.screen(self.now)
 
+
+class ControllerTest(ControllerHarness):
     def test_connecting_screen_before_first_status(self):
         screen = self.screen()
 
@@ -257,6 +268,117 @@ class ControllerTest(unittest.TestCase):
         self.receive(rig_status(self.now, enabled=False))
 
         self.assertEqual(self.screen().kind, c.DISABLED)
+
+
+class OvertimeTest(ControllerHarness):
+    """The escalation once the time is up: full-screen banner, pit command (AssettoServer)."""
+
+    def setUp(self):
+        ControllerHarness.setUp(self)
+        self.chat = []
+        self.guard = OvertimeGuard(40, ["/admin secret", '/pit "Rig 1"'])
+        self.controller = c.KioskController(1, self.client, LapTracker(20000), CAR_INFO, self.guard,
+                                            self.chat.append)
+        self.speed = 150.0
+
+    def time_up(self):
+        self.receive(rig_status(self.now, state="RACING", session=session(self.now, minutes_left=1)))
+        self.tick(60)
+        self.tick(1)
+
+    def test_no_escalation_while_the_session_runs(self):
+        self.receive(rig_status(self.now, state="RACING", session=session(self.now)))
+        self.tick(5)
+
+        self.assertTrue(self.client.driving)
+        self.assertFalse(self.guard.active())
+        self.assertEqual(self.screen().kind, c.RACING)
+
+    def test_full_screen_right_away_then_sends_to_the_pits(self):
+        self.time_up()
+        screen = self.screen()
+        self.assertEqual(screen.kind, c.FULLSCREEN)
+        self.assertEqual(screen.title, "TIME'S UP")
+        self.assertRegex(screen.detail, r"^The car is sent to the pits in 0:(39|40)$")
+        self.assertEqual(self.chat, [])
+
+        self.tick(40)
+        self.assertEqual(self.chat, ["/admin secret", '/pit "Rig 1"'])
+
+        # Still out 30 s later: try again
+        self.tick(30)
+        self.assertEqual(len(self.chat), 4)
+
+    def test_banner_clears_when_the_car_stops(self):
+        self.time_up()
+        self.assertEqual(self.screen().kind, c.FULLSCREEN)
+
+        self.speed = 0.0
+        self.tick(4)
+        screen = self.screen()
+        self.assertEqual(screen.kind, c.TIME_UP)
+        self.assertRegex(screen.detail, r"^The car is sent to the pits in 0:3\d$")
+        self.assertEqual(screen.detail_level, "critical")
+        self.assertFalse(self.client.driving)
+
+        # Driving on: full screen again right away
+        self.speed = 100.0
+        self.tick(0.1)
+        self.assertEqual(self.screen().kind, c.FULLSCREEN)
+
+    def test_everything_resets_in_the_pit_lane(self):
+        self.time_up()
+        self.tick(25)
+
+        self.in_pitlane = True
+        self.tick(1)
+
+        self.assertFalse(self.guard.active())
+        self.assertFalse(self.client.driving)
+        self.assertNotEqual(self.screen().kind, c.FULLSCREEN)
+        self.tick(60)
+        self.assertEqual(self.chat, [])
+
+    def test_full_screen_keeps_the_next_players_buttons(self):
+        self.time_up()
+        self.receive(rig_status(self.now, state="CALLING", called=call(self.now), overstaySince=1))
+        self.tick(1)
+
+        screen = self.screen()
+        self.assertEqual(screen.kind, c.FULLSCREEN)
+        self.assertEqual([b[0] for b in screen.buttons], ["start", "skip"])
+
+        self.controller.press("start", self.now)
+        self.receive(rig_status(self.now, state="RACING", session=session(self.now, "Bob", session_id="s2")))
+        self.tick(0.1)
+        self.assertEqual(self.screen().kind, c.RACING)
+
+    def test_held_call_hides_the_auto_skip_countdown(self):
+        self.receive(rig_status(self.now, state="CALLING", called=call(self.now), overstaySince=1))
+        self.speed = 0.0
+        self.in_pitlane = True
+        self.tick(1)
+
+        self.assertEqual(self.screen().detail, "Car on track? ESC > Back to pits")
+
+    def test_no_escalation_before_the_server_answered_or_on_a_closed_rig(self):
+        self.tick(30)
+        self.assertFalse(self.guard.active())
+
+        self.receive(rig_status(self.now, enabled=False))
+        self.tick(30)
+        self.assertFalse(self.guard.active())
+
+    def test_without_pit_command_the_banner_points_to_the_pause_menu(self):
+        self.guard = OvertimeGuard()
+        self.controller = c.KioskController(1, self.client, LapTracker(20000), CAR_INFO, self.guard,
+                                            self.chat.append)
+        self.time_up()
+        self.tick(60)
+
+        self.assertEqual(self.screen().kind, c.FULLSCREEN)
+        self.assertEqual(self.screen().detail, "ESC > Back to pits")
+        self.assertEqual(self.chat, [])
 
 
 class ClockSyncTest(unittest.TestCase):
