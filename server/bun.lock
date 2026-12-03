@@ -11,7 +11,7 @@
     },
     "backend": {
       "name": "@racekiosk/backend",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "dependencies": {
         "@asteasolutions/zod-to-openapi": "7.3.4",
         "@libsql/client": "^0.17.0",
@@ -48,7 +48,7 @@
     },
     "frontend": {
       "name": "@racekiosk/frontend",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "dependencies": {
         "@radix-ui/react-separator": "^1.1.8",
         "@radix-ui/react-slot": "^1.2.4",
@@ -87,7 +87,7 @@
     },
     "shared": {
       "name": "@racekiosk/shared",
-      "version": "0.1.0",
+      "version": "0.3.0",
     },
   },
   "packages": {

@@ -1,6 +1,6 @@
 {
   "name": "@racekiosk/frontend",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Kiosk, TV dashboard, leaderboard and staff pages for the Assetto Corsa race kiosk.",
   "private": true,
   "type": "module",
