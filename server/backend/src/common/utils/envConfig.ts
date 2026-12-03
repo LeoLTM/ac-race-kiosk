@@ -35,8 +35,11 @@ const envSchema = z.object({
 	// A rig counts as offline when its AC app hasn't sent a heartbeat for this long
 	RIG_OFFLINE_AFTER_SEC: z.coerce.number().int().positive().default(10),
 
-	// Shared secret for the rig apps and the staff admin page (sent as X-Kiosk-Key); empty disables the check
+	// Shared secret for the rig apps (sent as X-Kiosk-Key); empty disables the check
 	KIOSK_KEY: z.string().default(""),
+
+	// Password for the staff page and its /admin endpoints (sent as X-Staff-Password); empty disables the check
+	STAFF_PASSWORD: z.string().default(""),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

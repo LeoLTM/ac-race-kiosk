@@ -68,11 +68,11 @@ Heartbeat and the session/skip actions return the **rig status**: the rig's dash
 | `nextDriverName` | |
 | `config` | |
 
-### Staff (`X-Kiosk-Key` header)
+### Staff (`X-Staff-Password` header, only when `STAFF_PASSWORD` is set)
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/admin/overview` | Dashboard plus the 50 most recent laps |
+| GET | `/admin/overview` | Dashboard plus the 50 most recent laps and `staffPasswordRequired` |
 | POST | `/admin/rigs/:rigId/enable` · `/disable` | Close or reopen a rig (maintenance) |
 | POST | `/admin/rigs/:rigId/start` `{ queueEntryId }` | Start the called player |
 | POST | `/admin/rigs/:rigId/end` `{ sessionId }` | End a session |
@@ -100,7 +100,8 @@ Heartbeat and the session/skip actions return the **rig status**: the rig's dash
 | `CALL_TIMEOUT_SEC` | 120 | Time a called player has to press START |
 | `SKIP_REQUEUE_POSITIONS` | 3 | Places a skipped player moves back; 0 = drop immediately |
 | `RIG_OFFLINE_AFTER_SEC` | 10 | Heartbeat timeout |
-| `KIOSK_KEY` | empty | Shared secret for rig apps and the staff page. Empty disables the check. |
+| `KIOSK_KEY` | empty | Shared secret for the rig apps. Empty disables the check. |
+| `STAFF_PASSWORD` | empty | Password for the staff page (`/admin`). Empty: staff need no login. |
 
 ## Testing
 

@@ -32,7 +32,10 @@ io.on("connection", (socket) => {
 });
 
 if (!env.KIOSK_KEY) {
-	logger.warn("KIOSK_KEY is not set - rig and admin endpoints are unprotected");
+	logger.warn("KIOSK_KEY is not set - rig endpoints are unprotected");
+}
+if (!env.STAFF_PASSWORD) {
+	logger.warn("STAFF_PASSWORD is not set - the staff page and admin endpoints are unprotected");
 }
 
 let server: ReturnType<typeof httpServer.listen>;

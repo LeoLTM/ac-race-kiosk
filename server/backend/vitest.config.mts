@@ -20,6 +20,7 @@ export default defineConfig({
 			// Long enough that rigs stay online while tests jump the clock forward by minutes
 			RIG_OFFLINE_AFTER_SEC: "3600",
 			KIOSK_KEY: "test-key",
+			STAFF_PASSWORD: "staff-pass",
 		},
 	},
 	plugins: [tsconfigPaths()],

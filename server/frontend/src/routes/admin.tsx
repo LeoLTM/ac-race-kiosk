@@ -27,7 +27,7 @@ import {
 import { useAdminAction, useAdminOverview } from '@/hooks/useAdmin'
 import { useServerNow } from '@/hooks/useQueue'
 import type { AdminOverview, QueueEntry, RecentLap, Rig } from '@/lib/api'
-import { ApiError, api, kioskKey, RigState } from '@/lib/api'
+import { ApiError, api, RigState, staffPassword } from '@/lib/api'
 import {
   formatCountdown,
   formatEta,
@@ -42,20 +42,21 @@ export const Route = createFileRoute('/admin')({
 type RunAction = (action: () => Promise<unknown>, confirmText?: string) => void
 
 function AdminPage() {
-  const [hasKey, setHasKey] = useState(true)
-  const overview = useAdminOverview(hasKey)
+  // Tries the remembered password first; without a STAFF_PASSWORD on the server any request passes
+  const [unlocked, setUnlocked] = useState(true)
+  const overview = useAdminOverview(unlocked)
   const action = useAdminAction()
 
   const unauthorized =
     overview.error instanceof ApiError && overview.error.status === 401
 
-  if (!hasKey || unauthorized) {
+  if (!unlocked || unauthorized) {
     return (
-      <PinGate
-        wrongPin={unauthorized && kioskKey.get() !== ''}
-        onSubmit={(pin) => {
-          kioskKey.set(pin)
-          setHasKey(true)
+      <PasswordGate
+        wrongPassword={unlocked && unauthorized && staffPassword.get() !== ''}
+        onSubmit={(password) => {
+          staffPassword.set(password)
+          setUnlocked(true)
           overview.refetch()
         }}
       />
@@ -82,15 +83,17 @@ function AdminPage() {
           </div>
           <div className="flex items-center gap-4">
             <ConnectionIndicator />
-            <Button
-              variant="outline"
-              onClick={() => {
-                kioskKey.clear()
-                setHasKey(false)
-              }}
-            >
-              <Lock /> Lock
-            </Button>
+            {overview.data?.staffPasswordRequired && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  staffPassword.clear()
+                  setUnlocked(false)
+                }}
+              >
+                <Lock /> Lock
+              </Button>
+            )}
           </div>
         </div>
 
@@ -121,14 +124,14 @@ function AdminPage() {
   )
 }
 
-function PinGate({
-  wrongPin,
+function PasswordGate({
+  wrongPassword,
   onSubmit,
 }: {
-  wrongPin: boolean
-  onSubmit: (pin: string) => void
+  wrongPassword: boolean
+  onSubmit: (password: string) => void
 }) {
-  const [pin, setPin] = useState('')
+  const [password, setPassword] = useState('')
 
   return (
     <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
@@ -142,19 +145,20 @@ function PinGate({
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault()
-              onSubmit(pin)
+              onSubmit(password)
             }}
           >
             <Input
               type="password"
               autoFocus
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="Staff PIN (KIOSK_KEY)"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Staff password"
               className="text-xl h-12"
             />
-            {wrongPin && (
-              <p className="text-destructive font-medium">Wrong PIN</p>
+            {wrongPassword && (
+              <p className="text-destructive font-medium">Wrong password</p>
             )}
             <Button type="submit" size="lg" className="w-full text-lg">
               Unlock

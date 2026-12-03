@@ -43,13 +43,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data.responseObject
 }
 
-// The staff PIN is the server's KIOSK_KEY, remembered on the staff device
-const KIOSK_KEY_STORAGE = 'raceKiosk.kioskKey'
+// The server's STAFF_PASSWORD, remembered on the staff device (unused when the server sets none)
+const STAFF_PASSWORD_STORAGE = 'raceKiosk.staffPassword'
 
-export const kioskKey = {
-  get: () => localStorage.getItem(KIOSK_KEY_STORAGE) ?? '',
-  set: (key: string) => localStorage.setItem(KIOSK_KEY_STORAGE, key),
-  clear: () => localStorage.removeItem(KIOSK_KEY_STORAGE),
+export const staffPassword = {
+  get: () => localStorage.getItem(STAFF_PASSWORD_STORAGE) ?? '',
+  set: (password: string) =>
+    localStorage.setItem(STAFF_PASSWORD_STORAGE, password),
+  clear: () => localStorage.removeItem(STAFF_PASSWORD_STORAGE),
 }
 
 function adminRequest<T = null>(
@@ -59,7 +60,7 @@ function adminRequest<T = null>(
 ): Promise<T> {
   return request<T>(`/admin${path}`, {
     method,
-    headers: { 'X-Kiosk-Key': kioskKey.get() },
+    headers: { 'X-Staff-Password': staffPassword.get() },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
