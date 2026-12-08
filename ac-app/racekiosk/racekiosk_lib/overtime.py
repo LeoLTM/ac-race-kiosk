@@ -5,7 +5,8 @@ That's mostly a driver who ignores the time limit, but also someone driving an i
 1. Right away: while the car moves outside the pit lane, a "TIME'S UP" banner fills the whole screen. It
    clears as soon as the car stops, so the pause menu (ESC > Back to pits) stays usable.
 2. After `pit_after` seconds, only on AssettoServer: the app sends the car to the pits with the server's
-   /pit admin command, and again every PIT_RETRY_SECONDS while it is still out.
+   /pit admin command, and again every PIT_RETRY_SECONDS while it is still out. The login and the pit
+   command are sent CHAT_GAP_SECONDS apart: sent in the same frame, only the login arrives.
 
 Everything resets once the car is in the pit lane or a new session starts. Holds no AC imports so it can be
 tested on a desktop Python.
@@ -23,6 +24,8 @@ MOVING_KMH = 5.0
 DRIVING_HOLD_SECONDS = 3.0
 # Resend the pit command while the car is still out after this long
 PIT_RETRY_SECONDS = 30.0
+# Pause between two chat lines
+CHAT_GAP_SECONDS = 1.0
 
 
 def pit_commands(server_type, admin_password, command_template, driver_name):
@@ -40,6 +43,7 @@ class OvertimeGuard(object):
         self._last_moving_at = None
         self._since = None
         self._next_pit_at = None
+        self._pit_step = 0  # index of the next chat line in _pit_commands
         # Reported to the kiosk server: the car is out on track (it holds the next call's no-show countdown)
         self.driving = False
 
@@ -50,7 +54,7 @@ class OvertimeGuard(object):
     def update(self, now, sample, allowed):
         """Feeds a car sample (None while AC isn't live). `allowed`: someone may drive right now.
 
-        Returns the chat lines to send this frame.
+        Returns the chat lines to send this frame (at most one).
         """
         if sample is None:
             return []
@@ -64,6 +68,7 @@ class OvertimeGuard(object):
         if allowed or not out_on_track:
             self._since = None
             self._next_pit_at = None
+            self._pit_step = 0
             return []
 
         if self._since is None:
@@ -71,8 +76,10 @@ class OvertimeGuard(object):
             self._next_pit_at = now + self._pit_after if self.can_pit else None
 
         if self._next_pit_at is not None and now >= self._next_pit_at:
-            self._next_pit_at = now + PIT_RETRY_SECONDS
-            return list(self._pit_commands)
+            line = self._pit_commands[self._pit_step]
+            self._pit_step = (self._pit_step + 1) % len(self._pit_commands)
+            self._next_pit_at = now + (CHAT_GAP_SECONDS if self._pit_step else PIT_RETRY_SECONDS)
+            return [line]
         return []
 
     def active(self):

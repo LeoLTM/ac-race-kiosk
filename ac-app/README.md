@@ -30,7 +30,7 @@ A no-show timeout does the same.
 Once nobody has a running session on the rig, the car belongs in the pit lane. That mostly means a driver who ignores the time limit, but it also covers someone driving an idle rig. If the car stays out, the app escalates:
 
 1. **Right away.** While the car moves outside the pit lane, a "TIME'S UP – Stop the car and go back to the pits" banner fills the middle of the screen. It clears as soon as the car stops, so the pause menu stays usable (ESC > Back to pits), and comes back the moment the car moves again.
-2. **After `pit_after` seconds (default 40, AssettoServer only).** The app logs in with `/admin <admin_password>` and sends `pit_command` (default `/pit "{driver}"`) in chat. If the car is still out, it repeats this every 30 s.
+2. **After `pit_after` seconds (default 40, AssettoServer only).** The app logs in with `/admin <admin_password>` and, a second later, sends `pit_command` (default `/pit "{driver}"`) in chat. If the car is still out, it repeats this every 30 s.
 
 Everything resets when the car is in the pit lane or the next driver presses START. The next player's buttons stay on the full-screen banner.
 
