@@ -302,12 +302,24 @@ class OvertimeTest(ControllerHarness):
         self.assertRegex(screen.detail, r"^The car is sent to the pits in 0:(39|40)$")
         self.assertEqual(self.chat, [])
 
-        self.tick(40)
+        # One line at a time: AC only got the first one when both were sent in the same frame
+        self.tick(39.5)
+        self.assertEqual(self.chat, ["/admin secret"])
+        self.tick(1)
         self.assertEqual(self.chat, ["/admin secret", '/pit "Rig 1"'])
 
         # Still out 30 s later: try again
-        self.tick(30)
-        self.assertEqual(len(self.chat), 4)
+        self.tick(31)
+        self.assertEqual(self.chat, ["/admin secret", '/pit "Rig 1"'] * 2)
+
+    def test_no_pit_command_once_the_car_is_back_after_the_login(self):
+        self.time_up()
+        self.tick(39.5)
+        self.assertEqual(self.chat, ["/admin secret"])
+
+        self.in_pitlane = True
+        self.tick(5)
+        self.assertEqual(self.chat, ["/admin secret"])
 
     def test_banner_clears_when_the_car_stops(self):
         self.time_up()
